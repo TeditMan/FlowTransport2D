@@ -36,6 +36,8 @@ public:
 	void WriteBalances(double time_day, double dt);
 	double compute_max_dT();
 
+	void calculate_mass(double t);
+
 private:
 	INMOST::Mesh* mesh;
 	UserData* ud;
@@ -59,4 +61,5 @@ private:
 	double CellPoreVolume(const INMOST::Cell & c) const;     // [м^3] = bulk * porosity
 	bool        balances_initialized = false;                // для очистки файла при первом вызове
 	std::string balances_file        = "balances.jsonl";     // единый файл-лента для хранения балансов
+	bool balanceInitialized{false};
 };

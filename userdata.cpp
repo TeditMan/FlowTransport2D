@@ -332,6 +332,28 @@ const double UserData::getPermeability(INMOST::Cell cell) {
     return GetMaterial(cell.Integer(tag_mat_id)).permeability;
 }
 
+const double UserData::getRetardation(const std::string& name, double t)
+{
+	if (t < 0.1) return 2.0;
+	else return 1.0;
+}
+
+void UpdateRRebalanceConst(double t_old, double t_new, INMOST::Tag conc_tag)
+{
+	for (auto name : GetMobNames())
+	{
+		double R_old{getRetardation(name, t_old)};
+		double R_new{getRetardation(name, t_new)};
+		if (R_old == R_new) continue;
+		double factor{R_old/R_new};
+		for (auto cell{mesh->BeginCell()}; cell != mesh->EndCell(); cell++)
+		{
+			cell->RealArray(conc_tag)[GetMobIndex(name)] *= factor;
+		}
+	}
+}
+
+
 INMOST::Tag UserData::get_tag(string tagname){
 	if (mesh->HaveTag(tagname)) return mesh->GetTag(tagname);
 	else{

@@ -149,9 +149,16 @@ void Problem::RunUnsteadyFlow() {
 
 void Problem::RunSteadyFlowTransport(){
 	RunSteadyFlow(true);
+	double t{0};
 	for (unsigned time_step = 0; time_step<ud->Nt; time_step++){
-		make_explicit_advection_step();
-		
+		t += ud->dt;
+		make_explicit_advection_step(t);
+
+
+		double t_old{t};
+		ud->UpdateRRebalanceConst()
+
+		calculate_mass(t);
 		
 		std::cout << "Transport on step "<< time_step<< " is done" << std::endl;
 		if (time_step % ud->save_intensity == 0){
@@ -163,7 +170,38 @@ void Problem::RunSteadyFlowTransport(){
 	}
 }
 
-void Problem::make_explicit_advection_step(){
+void Problem::calculate_mass(double t)
+{
+	std::ofstream file("balance.txt", balanceInitialized ? std::ios::app : std::ios::trunc);
+	
+	const auto& names(ud->GetMobNames);
+
+	if (!balanceInitialized)
+	{
+		file << "Times, day";
+		for (auto name : names) file << "\t"<< name;
+		file << "\n";
+	}
+	balanceInitialized = true;
+	file << t;
+
+	for (int i{0}; i < names.size(); ++i)
+	{
+		double total_mass{0};
+		for (auto icell{mesh->BeginCell()}; icell != mesh->EndCell(); icell++)
+		{
+			double conc(cell->RealArray(mob_conc_tag)[i]);
+			double pore_volume{CellPoreVolume(cell->getAsCell)};
+			double phi{ud->getPorosity()};
+			total_mass += conc * pore_volume * ud->getRetardation(names[i], t);
+		}
+		file << "\t" << total_mass;
+	}
+	file << "\n";
+}
+
+
+void Problem::make_explicit_advection_step(double t){
 	int comp_number = mob_conc_tag.GetSize();
 	int cell_number = mesh->NumberOfCells();
 	double **ConcNew = new double*[cell_number];
@@ -205,8 +243,9 @@ void Problem::make_explicit_advection_step(){
 		}
 		int cellIndex = cell->DataLocalID();
 		double V = cell->Volume()*ud->getThickness(cell);
-		double coef = ud->dt/V/ud->getPorosity(cell);
+		
 		for (int i=0; i<comp_number; i++)
+        	double coef = ud->dt/V/ud->getPorosity(cell)/getRetardation(ud->GetMobNames()[i], t);
 			ConcNew[cellIndex][i] = cell->RealArray(mob_conc_old_tag)[i] + MassFlux[i] * coef;
 		delete[] MassFlux;
 		if (isSource[cellIndex]){

@@ -30,6 +30,8 @@ else()
 	set(USE_MPI2 OFF CACHE BOOL "Disable MPI-2 features in INMOST" FORCE)
 endif()
 
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
 # === Подключение INMOST ===
 add_subdirectory(external/inmost)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/external/inmost/Source/Headers)

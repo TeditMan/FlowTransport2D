@@ -98,6 +98,8 @@ public:
 	const double getThickness(INMOST::Cell cell) {return GetMaterial(cell.Integer(tag_mat_id)).thickness;};
 	const double getStorage(INMOST::Cell cell) {return GetMaterial(cell.Integer(tag_mat_id)).storage;};
 	const double getPorosity(INMOST::Cell cell);
+	const double getRetardation(const std::string& name, double t);
+	void UpdateRRebalanceConst(double t_old, double t_new, INMOST::Tag conc_tag);
 	
 	
 	INMOST::Tag tag_mat_id;
