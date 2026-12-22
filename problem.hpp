@@ -3,9 +3,6 @@
 #include "process.hpp"
 #include "userdata.hpp"
 
-
-
-
 class Problem {
 public:
 	explicit Problem(UserData* ud_);
@@ -28,7 +25,7 @@ public:
 		else
 			RunUnsteadyFlowTransport();
 	}
-	void make_explicit_advection_step();//шагатель транспорта в старомодном стиле
+	void make_explicit_advection_step(double t);
 
 	// Записать балансы за текущий шаг времени:
 	//  - time_day: физическое время (сут)

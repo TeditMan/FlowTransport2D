@@ -338,17 +338,46 @@ const double UserData::getRetardation(const std::string& name, double t)
 	else return 1.0;
 }
 
-void UpdateRRebalanceConst(double t_old, double t_new, INMOST::Tag conc_tag)
+void UserData::UpdateRRebalanceConst(
+	double t_old,
+	double t_new,
+	INMOST::Tag conc_tag)
 {
-	for (auto name : GetMobNames())
+	// Obtain all mobile component names.
+	const auto& names = GetMobNames();
+
+	// Process each component independently.
+	for (std::size_t i = 0; i < names.size(); ++i)
 	{
-		double R_old{getRetardation(name, t_old)};
-		double R_new{getRetardation(name, t_new)};
-		if (R_old == R_new) continue;
-		double factor{R_old/R_new};
-		for (auto cell{mesh->BeginCell()}; cell != mesh->EndCell(); cell++)
+		// Retardation before and after the time step.
+		const double R_old =
+			getRetardation(names[i], t_old);
+
+		const double R_new =
+			getRetardation(names[i], t_new);
+
+		// Retardation must be positive.
+		if (R_old <= 0.0 || R_new <= 0.0)
 		{
-			cell->RealArray(conc_tag)[GetMobIndex(name)] *= factor;
+			throw std::runtime_error(
+				"Invalid retardation factor"
+			);
+		}
+
+		// No redistribution is needed if R is unchanged.
+		if (R_old == R_new)
+			continue;
+
+		// Concentration correction factor obtained
+		// from the conservation of mass.
+		const double factor = R_old / R_new;
+
+		// Update concentration in every mesh cell.
+		for (auto cell = mesh->BeginCell();
+			cell != mesh->EndCell();
+			++cell)
+		{
+			cell->RealArray(conc_tag)[i] *= factor;
 		}
 	}
 }

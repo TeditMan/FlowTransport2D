@@ -3,6 +3,10 @@
 using namespace INMOST;
 using namespace std;
 
+#include <fstream>
+#include <iomanip>
+#include <stdexcept>
+
 //#define SAVE_RUN_DATA
 
 Problem::Problem(UserData* ud_) : mesh(ud_->get_mesh()),ud(ud_) {
@@ -147,57 +151,141 @@ void Problem::RunUnsteadyFlow() {
 }
 
 
-void Problem::RunSteadyFlowTransport(){
+void Problem::RunSteadyFlowTransport()
+{
+	// Calculate steady-state flow and store face fluxes.
 	RunSteadyFlow(true);
-	double t{0};
-	for (unsigned time_step = 0; time_step<ud->Nt; time_step++){
-		t += ud->dt;
-		make_explicit_advection_step(t);
 
+	// Initial simulation time.
+	double t{ 0.0 };
 
-		double t_old{t};
-		ud->UpdateRRebalanceConst()
+	// Calculate mass before the first transport step.
+	calculate_mass(t);
 
+	for (unsigned time_step = 0;
+		time_step < ud->Nt;
+		++time_step)
+	{
+		// Remember the beginning of the time interval.
+		const double t_old = t;
+
+		// Calculate transport using the retardation factor
+		// corresponding to the beginning of the interval.
+		make_explicit_advection_step(t_old);
+
+		// Advance simulation time.
+		t = (time_step + 1) * ud->dt;
+
+		// Redistribute concentration if retardation changed.
+		// This preserves the total mass of each component.
+		ud->UpdateRRebalanceConst(
+			t_old,
+			t,
+			mob_conc_tag
+		);
+
+		// Calculate total mass after transport and rebalancing.
 		calculate_mass(t);
-		
-		std::cout << "Transport on step "<< time_step<< " is done" << std::endl;
-		if (time_step % ud->save_intensity == 0){
+
+		std::cout << "Transport on step "
+			<< time_step
+			<< " is done" << std::endl;
+
+		if (time_step % ud->save_intensity == 0)
+		{
 			std::stringstream filename;
-			filename << "step_" << (time_step/ud->save_intensity + 1) << ".vtk";
+
+			filename << "step_"
+				<< (time_step / ud->save_intensity + 1)
+				<< ".vtk";
+
 			Save(filename.str());
-			std::cout << "Saved: " << filename.str() << std::endl;
+
+			std::cout << "Saved: "
+				<< filename.str()
+				<< std::endl;
 		}
 	}
 }
 
 void Problem::calculate_mass(double t)
 {
-	std::ofstream file("balance.txt", balanceInitialized ? std::ios::app : std::ios::trunc);
-	
-	const auto& names(ud->GetMobNames);
+	// Open the file.
+	// First call clears previous results.
+	// Subsequent calls append new rows.
+	std::ofstream file(
+		"balance.txt",
+		balanceInitialized
+		? std::ios::app
+		: std::ios::trunc
+	);
 
+	// Check whether the file was opened successfully.
+	if (!file)
+	{
+		throw std::runtime_error(
+			"Cannot open balance.txt"
+		);
+	}
+
+	// Preserve sufficient numerical precision.
+	file << std::setprecision(17);
+
+	// Obtain the names of all mobile components.
+	const auto& names = ud->GetMobNames();
+
+	// Write the table header only once.
 	if (!balanceInitialized)
 	{
-		file << "Times, day";
-		for (auto name : names) file << "\t"<< name;
-		file << "\n";
+		file << "Time_days";
+
+		for (const auto& name : names)
+		{
+			file << '\t' << name;
+		}
+
+		file << '\n';
+
+		balanceInitialized = true;
 	}
-	balanceInitialized = true;
+
+	// Write current simulation time.
 	file << t;
 
-	for (int i{0}; i < names.size(); ++i)
+	// Calculate mass separately for every component.
+	for (std::size_t i = 0; i < names.size(); ++i)
 	{
-		double total_mass{0};
-		for (auto icell{mesh->BeginCell()}; icell != mesh->EndCell(); icell++)
+		double total_mass{ 0.0 };
+
+		// Retardation currently depends on component and time.
+		// It is identical for all cells of this component.
+		const double R =
+			ud->getRetardation(names[i], t);
+
+		// Iterate through all mesh cells.
+		for (auto icell = mesh->BeginCell();
+			icell != mesh->EndCell();
+			++icell)
 		{
-			double conc(cell->RealArray(mob_conc_tag)[i]);
-			double pore_volume{CellPoreVolume(cell->getAsCell)};
-			double phi{ud->getPorosity()};
-			total_mass += conc * pore_volume * ud->getRetardation(names[i], t);
+			INMOST::Cell cell = icell->getAsCell();
+
+			// Dissolved concentration in the current cell.
+			const double conc =
+				cell.RealArray(mob_conc_tag)[i];
+
+			// Pore volume = area * thickness * porosity.
+			const double pore_volume =
+				CellPoreVolume(cell);
+
+			// Total mass includes dissolved and sorbed mass.
+			total_mass += conc * pore_volume * R;
 		}
-		file << "\t" << total_mass;
+
+		// Write the total mass of this component.
+		file << '\t' << total_mass;
 	}
-	file << "\n";
+
+	file << '\n';
 }
 
 
