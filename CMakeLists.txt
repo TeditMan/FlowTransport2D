@@ -52,7 +52,13 @@ add_executable(FlowTransport2D
   processdata.cpp
   WellData.cpp
   WellManager.cpp
-# analytical.cpp
-)
+  analytical.cpp
+ "analytical.cpp")
 
 target_link_libraries(FlowTransport2D inmost)
+
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/model.json
+    ${CMAKE_CURRENT_BINARY_DIR}/model.json
+    COPYONLY
+)

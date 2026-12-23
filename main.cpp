@@ -1,12 +1,9 @@
 #include "RectangularMeshBuilder.hpp"
 #include "problem.hpp"
 #include "inmost.h"
+#include "analytical.hpp"
 
-
-
-
-
-//#include "analytical.hpp"
+#include <iostream>
 
 
 using namespace INMOST;

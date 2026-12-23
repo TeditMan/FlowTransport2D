@@ -1,4 +1,5 @@
 #include "problem.hpp"
+#include "analytical.hpp"
 
 using namespace INMOST;
 using namespace std;
@@ -6,6 +7,7 @@ using namespace std;
 #include <fstream>
 #include <iomanip>
 #include <stdexcept>
+#include <cmath>
 
 //#define SAVE_RUN_DATA
 
@@ -51,6 +53,77 @@ Problem::Problem(UserData* ud_) : mesh(ud_->get_mesh()),ud(ud_) {
 	if (ud->transport || !ud->steady) Save("step_0.vtk");
 	ud->init_wells();
 }
+
+
+
+void Problem::print_error_statistics() const
+{
+	if (sample_count == 0) return;
+
+	const double RMSE = std::sqrt(sum_squared_error / sample_count);
+	const double C0 = 0.01;
+
+	std::cout << "\n===== Verification results =====\n";
+
+	std::cout << "Samples: " << sample_count << '\n';
+
+	std::cout << "RMSE: " << RMSE << '\n';
+
+	std::cout << "Maximum absolute error: "
+		<< max_absolute_error << '\n';
+
+	std::cout << "Normalized RMSE: "
+		<< RMSE / C0 * 100.0 << " %\n";
+
+	std::cout << "Normalized maximum error: "
+		<< max_absolute_error / C0 * 100.0 << " %\n";
+
+	std::cout << "================================\n";
+}
+
+
+
+
+
+
+void Problem::write_comparison(double t)
+{
+	std::ofstream file
+	(
+		"comparison.csv",
+		t == 0.0 ? std::ios::trunc : std::ios::app
+	);
+
+	if (!file) throw std::runtime_error("Cannot open comparison.csv");
+	file << std::setprecision(17);
+	if (t == 0.0) file << "Time,Numerical,Analytical,Absolute_error\n";
+
+	const double L = ud->get_Lx();
+	const double C0 = 0.01;
+	const double u = 1.0;
+	const double phi = 0.5;
+	const double R = ud->getRetardation("Na", t);
+	const double k1 = ud->getAdsorptionCoefficient();
+	const double k2 = ud->getDesorptionCoefficient();
+
+	const double C_num = get_outlet_concentration(ud->GetMobIndex("Na"));
+	const double C_analytical = analytical_concentration(L, t, C0, u, phi, R, k1, k2);
+
+	const double error = std::abs(C_num - C_analytical);
+
+	sum_squared_error += error * error;
+
+	if (error > max_absolute_error) max_absolute_error = error;
+
+	++sample_count;
+
+
+	file << t << ","
+		<< C_num << ","
+		<< C_analytical << ","
+		<< error << "\n";
+}
+
 
 
 
@@ -191,6 +264,7 @@ void Problem::RunSteadyFlowTransport()
 	RunSteadyFlow(true);
 	double t{ 0.0 };
 	calculate_mass(t);
+	write_comparison(t);
 
 	for (unsigned time_step = 0; time_step < ud->Nt; ++time_step)
 	{
@@ -200,6 +274,7 @@ void Problem::RunSteadyFlowTransport()
 		t = (time_step + 1) * ud->dt;
 		//ud->UpdateRRebalanceConst(t_old, t, mob_conc_tag);
 		calculate_mass(t);
+		write_comparison(t);
 		std::cout << "Transport on step " << time_step << " is done" << std::endl;
 		if (time_step % ud->save_intensity == 0)
 		{
@@ -209,6 +284,8 @@ void Problem::RunSteadyFlowTransport()
 			std::cout << "Saved: " << filename.str() << std::endl;
 		}
 	}
+
+	print_error_statistics();
 }
 
 void Problem::calculate_mass(double t)
@@ -259,6 +336,36 @@ void Problem::calculate_mass(double t)
 
 	file << '\n';
 }
+
+
+
+
+double Problem::get_outlet_concentration(int component_index) const
+{
+	const double Lx = ud->get_Lx();
+	const double dx = ud->get_dx();
+
+	double sum{ 0.0 };
+	int count{ 0 };
+
+	for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
+	{
+		double coords[3];
+		cell->Barycenter(coords);
+
+		if (coords[0] > Lx - dx)
+		{
+			sum += cell->RealArray(mob_conc_tag)[component_index];
+			++count;
+		}
+	}
+
+	if (count == 0) throw std::runtime_error("No outlet cells found");
+
+	return sum / count;
+}
+
+
 
 
 

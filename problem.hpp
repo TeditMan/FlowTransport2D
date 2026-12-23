@@ -31,7 +31,7 @@ public:
 	void make_explicit_advection_step(double t);
 	void make_kinetic_sorption_step(double t);
 	
-
+	double get_outlet_concentration(int component_index) const;
 
 
 	// Записать балансы за текущий шаг времени:
@@ -41,6 +41,10 @@ public:
 	double compute_max_dT();
 
 	void calculate_mass(double t);
+
+	void write_comparison(double t);
+
+	void print_error_statistics() const;
 
 private:
 	INMOST::Mesh* mesh;
@@ -71,4 +75,9 @@ private:
 	bool        balances_initialized = false;                // для очистки файла при первом вызове
 	std::string balances_file        = "balances.jsonl";     // единый файл-лента для хранения балансов
 	bool balanceInitialized{false};
+
+	double sum_squared_error{};
+	double max_absolute_error{};
+	std::size_t sample_count{};
+
 };
