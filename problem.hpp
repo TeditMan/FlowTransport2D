@@ -25,7 +25,14 @@ public:
 		else
 			RunUnsteadyFlowTransport();
 	}
+
+
+
 	void make_explicit_advection_step(double t);
+	void make_kinetic_sorption_step(double t);
+	
+
+
 
 	// Записать балансы за текущий шаг времени:
 	//  - time_day: физическое время (сут)

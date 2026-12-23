@@ -173,8 +173,9 @@ void Problem::RunSteadyFlowTransport()
 	{
 		const double t_old = t;
 		make_explicit_advection_step(t_old);
+		make_kinetic_sorption_step(t_old);
 		t = (time_step + 1) * ud->dt;
-		ud->UpdateRRebalanceConst(t_old, t, mob_conc_tag);
+		//ud->UpdateRRebalanceConst(t_old, t, mob_conc_tag);
 		calculate_mass(t);
 		std::cout << "Transport on step " << time_step << " is done" << std::endl;
 		if (time_step % ud->save_intensity == 0)
@@ -230,6 +231,43 @@ void Problem::calculate_mass(double t)
 
 	file << '\n';
 }
+
+
+
+void Problem::make_kinetic_sorption_step(double t)
+{
+	const double k1 = ud->getAdsorptionCoefficient();
+	const double k2 = ud->getDesorptionCoefficient();
+	const double dt = ud->dt;
+
+	const auto& names = ud->GetMobNames();
+
+	for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
+	{
+		const double phi = ud->getPorosity(cell->getAsCell());
+
+		for (std::size_t i = 0; i < names.size(); ++i)
+		{
+			const double R = ud->getRetardation(names[i], t);
+
+			const double C_hat = cell->RealArray(mob_conc_tag)[i];
+			const double N_old = cell->RealArray(kinetic_conc_tag)[i];
+
+			const double D = phi * R * (1.0 + k2 * dt) + k1 * dt;
+
+			const double C_new = (phi * R * (1.0 + k2 * dt) * C_hat + k2 * dt * N_old) / D;
+
+			const double N_new = ((phi * R + k1 * dt) * N_old + phi * R * k1 * dt * C_hat) / D;
+
+			cell->RealArray(mob_conc_tag)[i] = C_new;
+			cell->RealArray(kinetic_conc_tag)[i] = N_new;
+		}
+	}
+}
+
+
+
+
 
 
 void Problem::make_explicit_advection_step(double t){
@@ -405,6 +443,8 @@ void Problem::RunUnsteadyFlowTransport(){
 	S.SetParameter("relative_tolerance", "1e-12");
 	S.SetParameter("absolute_tolerance", "1e-15");
 	INMOST::Sparse::Vector sol("sol", aut.GetFirstIndex(), aut.GetLastIndex());
+
+
 	double t = 0;
 	calculate_mass(t);
 	for (unsigned time_step = 0; t < ud->Tend; ++time_step){
@@ -412,26 +452,20 @@ void Problem::RunUnsteadyFlowTransport(){
 		std::cout << "Flow on step "<< time_step<< " is done" << std::endl;
 		WriteBalances(t, ud->dt);
 
-		// Remember the previous simulation time.
 		const double t_old = t;
 
-		// Calculate transport using the previous retardation.
 		make_explicit_advection_step(t_old);
+		make_kinetic_sorption_step(t_old);
 
-		// Advance simulation time.
 		t += ud->dt;
 
-		// Redistribute concentration to preserve total mass.
-		ud->UpdateRRebalanceConst(
-			t_old,
-			t,
-			mob_conc_tag
-		);
-
-		// Calculate total mass after redistribution.
+		//ud->UpdateRRebalanceConst(t_old, t, mob_conc_tag);
 		calculate_mass(t);
+
+
 		std::cout << "Transport on step "<< time_step<< " is done" << std::endl;
-		if (time_step % ud->save_intensity == 0){
+		if (time_step % ud->save_intensity == 0)
+		{
 			std::stringstream filename;
 			filename << "step_" << (time_step/ud->save_intensity + 1) << ".vtk";
 			Save(filename.str());

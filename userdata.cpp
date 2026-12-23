@@ -334,8 +334,9 @@ const double UserData::getPermeability(INMOST::Cell cell) {
 
 const double UserData::getRetardation(const std::string& name, double t)
 {
-	if (t < 0.1) return 2.0;
-	else return 1.0;
+	// if (t < 0.1) return 2.0;
+	// else return 1.0;
+	return 2.0;
 }
 
 void UserData::UpdateRRebalanceConst(
