@@ -8,6 +8,7 @@ using namespace std;
 #include <iomanip>
 #include <stdexcept>
 #include <cmath>
+#include <filesystem>
 
 //#define SAVE_RUN_DATA
 
@@ -79,6 +80,24 @@ void Problem::print_error_statistics() const
 		<< max_absolute_error / C0 * 100.0 << " %\n";
 
 	std::cout << "================================\n";
+
+	const int Nx = static_cast<int>(std::round(ud->get_Lx() / ud->get_dx()));
+
+	std::ofstream summary
+	(
+		std::filesystem::current_path().parent_path() / "summary.csv",
+		std::ios::app
+	);
+
+	if (!summary) throw std::runtime_error("Cannot open summary.csv");
+
+	summary << std::setprecision(17);
+	summary << Nx << ","
+		<< ud->dt << ","
+		<< RMSE << ","
+		<< max_absolute_error << ","
+		<< RMSE / C0 * 100.0 << ","
+		<< max_absolute_error / C0 * 100.0 << "\n";
 }
 
 
@@ -276,10 +295,10 @@ void Problem::RunSteadyFlowTransport()
 		calculate_mass(t);
 		write_comparison(t);
 		std::cout << "Transport on step " << time_step << " is done" << std::endl;
-		if (time_step % ud->save_intensity == 0)
+		if ((time_step + 1) % ud->save_intensity == 0)
 		{
 			std::stringstream filename;
-			filename << "step_" << (time_step / ud->save_intensity + 1) << ".vtk";
+			filename << "step_" << ((time_step + 1) / ud->save_intensity) << ".vtk";
 			Save(filename.str());
 			std::cout << "Saved: " << filename.str() << std::endl;
 		}
@@ -599,10 +618,9 @@ void Problem::RunUnsteadyFlowTransport(){
 
 
 		std::cout << "Transport on step "<< time_step<< " is done" << std::endl;
-		if (time_step % ud->save_intensity == 0)
-		{
+		if ((time_step + 1) % ud->save_intensity == 0) {
 			std::stringstream filename;
-			filename << "step_" << (time_step/ud->save_intensity + 1) << ".vtk";
+			filename << "step_" << ((time_step + 1) / ud->save_intensity) << ".vtk";
 			Save(filename.str());
 			std::cout << "Saved: " << filename.str() << std::endl;
 		}

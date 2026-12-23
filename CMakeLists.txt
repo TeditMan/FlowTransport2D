@@ -52,8 +52,7 @@ add_executable(FlowTransport2D
   processdata.cpp
   WellData.cpp
   WellManager.cpp
-  analytical.cpp
- "analytical.cpp")
+  analytical.cpp)
 
 target_link_libraries(FlowTransport2D inmost)
 
