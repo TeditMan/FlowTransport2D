@@ -62,6 +62,12 @@ void Problem::print_error_statistics() const
 	if (sample_count == 0) return;
 
 	const double RMSE = std::sqrt(sum_squared_error / sample_count);
+
+	static double previous_RMSE = 0.0;
+	static double previous_max_error = 0.0;
+	static int previous_Nx = 0;
+
+
 	const double C0 = 0.01;
 
 	std::cout << "\n===== Verification results =====\n";
@@ -83,6 +89,23 @@ void Problem::print_error_statistics() const
 
 	const int Nx = static_cast<int>(std::round(ud->get_Lx() / ud->get_dx()));
 
+	double order_RMSE = 0.0;
+	double order_max_error = 0.0;
+
+	if (previous_Nx > 0 && Nx > previous_Nx)
+	{
+		const double ratio = static_cast<double>(Nx) / previous_Nx;
+
+		if (RMSE > 0.0 && previous_RMSE > 0.0)
+			order_RMSE = std::log(previous_RMSE / RMSE)
+			/ std::log(ratio);
+
+		if (max_absolute_error > 0.0 && previous_max_error > 0.0)
+			order_max_error = std::log(previous_max_error / max_absolute_error)
+			/ std::log(ratio);
+	}
+
+
 	std::ofstream summary
 	(
 		std::filesystem::current_path().parent_path() / "summary.csv",
@@ -92,12 +115,29 @@ void Problem::print_error_statistics() const
 	if (!summary) throw std::runtime_error("Cannot open summary.csv");
 
 	summary << std::setprecision(17);
+
 	summary << Nx << ","
 		<< ud->dt << ","
 		<< RMSE << ","
 		<< max_absolute_error << ","
 		<< RMSE / C0 * 100.0 << ","
-		<< max_absolute_error / C0 * 100.0 << "\n";
+		<< max_absolute_error / C0 * 100.0 << ",";
+
+	if (previous_Nx > 0 && Nx > previous_Nx)
+	{
+		summary << order_RMSE << ","
+			<< order_max_error;
+	}
+	else
+	{
+		summary << ",";
+	}
+
+	summary << "\n";
+
+	previous_RMSE = RMSE;
+	previous_max_error = max_absolute_error;
+	previous_Nx = Nx;
 }
 
 

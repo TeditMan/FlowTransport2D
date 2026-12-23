@@ -114,7 +114,8 @@ int main(int argc, char** argv) {
 
 			summary << "Nx,dt,RMSE,Max_error,"
 				<< "Normalized_RMSE_percent,"
-				<< "Normalized_Max_error_percent\n";
+				<< "Normalized_Max_error_percent,"
+				<< "Order_RMSE,Order_Max_error\n";
 		}
 
 
