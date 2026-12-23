@@ -329,19 +329,34 @@ void Problem::make_explicit_advection_step(double t){
 				}
 			}
 		}
+
 		int cellIndex = cell->DataLocalID();
-		double V = cell->Volume()*ud->getThickness(cell);
-		
-		for (int i=0; i<comp_number; i++)
-        	double coef = ud->dt/V/ud->getPorosity(cell)/getRetardation(ud->GetMobNames()[i], t);
-			ConcNew[cellIndex][i] = cell->RealArray(mob_conc_old_tag)[i] + MassFlux[i] * coef;
-		delete[] MassFlux;
-		if (isSource[cellIndex]){
-			for (int i=0; i<comp_number; i++){
-				double temp  = source[cellIndex][i]* coef;
-				ConcNew[cellIndex][i] += source[cellIndex][i]* coef;
+
+		const double pore_volume = CellPoreVolume(cell);
+
+		const auto& names = ud->GetMobNames();
+
+		for (int i = 0; i < comp_number; ++i)
+		{
+			const double R =
+				ud->getRetardation(names[i], t);
+
+			const double coef =
+				ud->dt / (pore_volume * R);
+
+			double total_flux = MassFlux[i];
+
+			if (isSource[cellIndex])
+			{
+				total_flux += source[cellIndex][i];
 			}
+
+			ConcNew[cellIndex][i] =
+				cell->RealArray(mob_conc_old_tag)[i]
+				+ total_flux * coef;
 		}
+
+		delete[] MassFlux;
 	}
 	for (Mesh::iteratorCell icell = mesh->BeginCell(); icell != mesh->EndCell(); icell++){
 		for (int i = 0; i<comp_number; i++)
@@ -446,11 +461,30 @@ void Problem::RunUnsteadyFlowTransport(){
 	S.SetParameter("absolute_tolerance", "1e-15");
 	INMOST::Sparse::Vector sol("sol", aut.GetFirstIndex(), aut.GetLastIndex());
 	double t = 0;
+	calculate_mass(t);
 	for (unsigned time_step = 0; t < ud->Tend; ++time_step){
 		AssembleSolveUpdateFlow(Flow, varH, S, sol, true);
 		std::cout << "Flow on step "<< time_step<< " is done" << std::endl;
-		WriteBalances(t,ud->dt);
-		make_explicit_advection_step();
+		WriteBalances(t, ud->dt);
+
+		// Remember the previous simulation time.
+		const double t_old = t;
+
+		// Calculate transport using the previous retardation.
+		make_explicit_advection_step(t_old);
+
+		// Advance simulation time.
+		t += ud->dt;
+
+		// Redistribute concentration to preserve total mass.
+		ud->UpdateRRebalanceConst(
+			t_old,
+			t,
+			mob_conc_tag
+		);
+
+		// Calculate total mass after redistribution.
+		calculate_mass(t);
 		std::cout << "Transport on step "<< time_step<< " is done" << std::endl;
 		if (time_step % ud->save_intensity == 0){
 			std::stringstream filename;
@@ -458,7 +492,6 @@ void Problem::RunUnsteadyFlowTransport(){
 			Save(filename.str());
 			std::cout << "Saved: " << filename.str() << std::endl;
 		}
-		t+=ud->dt;
 		double recom_dT = compute_max_dT();
 		cout << "Recommended dt = "<< recom_dT << endl;
 		if (ud->warnCFL) ud->dt = recom_dT;
