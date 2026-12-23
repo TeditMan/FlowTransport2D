@@ -68,6 +68,29 @@ void Problem::Save(const std::string& filename) {
             }
             for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
                 cell->Real(component) = cell->RealArray(concentrations)[i];
+
+
+
+
+			std::string kinetic_name = names[i] + "_kinetic";
+			INMOST::Tag kinetic_component;
+
+			if (mesh->HaveTag(kinetic_name))
+				kinetic_component = mesh->GetTag(kinetic_name);
+			else
+			{
+				kinetic_component = mesh->CreateTag(kinetic_name, INMOST::DATA_REAL, INMOST::CELL, INMOST::NONE, 1);
+				created_tags.push_back(kinetic_component);
+			}
+
+			for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
+			{
+				cell->Real(kinetic_component) =cell->RealArray(kinetic_conc_tag)[i];
+			}
+
+
+
+
         }
     }
     mesh->Save(filename);
@@ -224,7 +247,12 @@ void Problem::calculate_mass(double t)
 			INMOST::Cell cell = icell->getAsCell();
 			const double conc = cell.RealArray(mob_conc_tag)[i];
 			const double pore_volume = CellPoreVolume(cell);
-			total_mass += conc * pore_volume * R;
+			
+
+			const double kinetic_conc = cell.RealArray(kinetic_conc_tag)[i];
+			const double bulk_volume = CellBulkVolume(cell);
+
+			total_mass += conc * pore_volume * R + kinetic_conc * bulk_volume;
 		}
 		file << '\t' << total_mass;
 	}
