@@ -45,6 +45,11 @@ private:
 	INMOST::Tag pressure_old_tag; //напор на предыдущем шаге по времени
 	INMOST::Tag mob_conc_tag; // подвижные концентрации
 	INMOST::Tag mob_conc_old_tag; // подвижные концентрации на предыдущем шаге по времени
+
+
+	INMOST::Tag kinetic_conc_tag;
+
+
 	INMOST::Tag flux_tag;
 	void SetTranIC();//Установка НУ для задачи переноса
 	double get_well_rate(const WellData& w) const; //расчет или извлечение дебита скважины

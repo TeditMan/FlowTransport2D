@@ -100,8 +100,18 @@ public:
 	const double getPorosity(INMOST::Cell cell);
 	const double getRetardation(const std::string& name, double t);
 	void UpdateRRebalanceConst(double t_old, double t_new, INMOST::Tag conc_tag);
-	
-	
+
+
+
+
+	//
+	double getAdsorptionCoefficient() const { return 2.0; }
+	double getDesorptionCoefficient() const { return 3.0; }
+	//
+
+
+
+
 	INMOST::Tag tag_mat_id;
 	INMOST::Tag tag_bc_pressure, tag_bc_transport;
 	INMOST::Tag FluxTag;

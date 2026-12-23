@@ -32,6 +32,18 @@ Problem::Problem(UserData* ud_) : mesh(ud_->get_mesh()),ud(ud_) {
 		else
 			mob_conc_tag = mesh->GetTag("MOB_CONC");
 		//расстановка НУ транспорта на сетке
+
+
+
+		if (!mesh->HaveTag("KINETIC_CONC"))
+			kinetic_conc_tag = mesh->CreateTag("KINETIC_CONC", DATA_REAL, CELL, NONE, ud->GetMobNames().size());
+		else
+			kinetic_conc_tag = mesh->GetTag("KINETIC_CONC");
+
+
+
+
+
 		SetTranIC();
 		mob_conc_old_tag = mob_conc_tag;
 		
@@ -153,135 +165,66 @@ void Problem::RunUnsteadyFlow() {
 
 void Problem::RunSteadyFlowTransport()
 {
-	// Calculate steady-state flow and store face fluxes.
 	RunSteadyFlow(true);
-
-	// Initial simulation time.
 	double t{ 0.0 };
-
-	// Calculate mass before the first transport step.
 	calculate_mass(t);
 
-	for (unsigned time_step = 0;
-		time_step < ud->Nt;
-		++time_step)
+	for (unsigned time_step = 0; time_step < ud->Nt; ++time_step)
 	{
-		// Remember the beginning of the time interval.
 		const double t_old = t;
-
-		// Calculate transport using the retardation factor
-		// corresponding to the beginning of the interval.
 		make_explicit_advection_step(t_old);
-
-		// Advance simulation time.
 		t = (time_step + 1) * ud->dt;
-
-		// Redistribute concentration if retardation changed.
-		// This preserves the total mass of each component.
-		ud->UpdateRRebalanceConst(
-			t_old,
-			t,
-			mob_conc_tag
-		);
-
-		// Calculate total mass after transport and rebalancing.
+		ud->UpdateRRebalanceConst(t_old, t, mob_conc_tag);
 		calculate_mass(t);
-
-		std::cout << "Transport on step "
-			<< time_step
-			<< " is done" << std::endl;
-
+		std::cout << "Transport on step " << time_step << " is done" << std::endl;
 		if (time_step % ud->save_intensity == 0)
 		{
 			std::stringstream filename;
-
-			filename << "step_"
-				<< (time_step / ud->save_intensity + 1)
-				<< ".vtk";
-
+			filename << "step_" << (time_step / ud->save_intensity + 1) << ".vtk";
 			Save(filename.str());
-
-			std::cout << "Saved: "
-				<< filename.str()
-				<< std::endl;
+			std::cout << "Saved: " << filename.str() << std::endl;
 		}
 	}
 }
 
 void Problem::calculate_mass(double t)
 {
-	// Open the file.
-	// First call clears previous results.
-	// Subsequent calls append new rows.
-	std::ofstream file(
+	std::ofstream file
+	(
 		"balance.txt",
 		balanceInitialized
 		? std::ios::app
 		: std::ios::trunc
 	);
-
-	// Check whether the file was opened successfully.
 	if (!file)
 	{
-		throw std::runtime_error(
-			"Cannot open balance.txt"
-		);
+		throw std::runtime_error("Cannot open balance.txt");
 	}
-
-	// Preserve sufficient numerical precision.
 	file << std::setprecision(17);
-
-	// Obtain the names of all mobile components.
 	const auto& names = ud->GetMobNames();
 
-	// Write the table header only once.
 	if (!balanceInitialized)
 	{
 		file << "Time_days";
-
 		for (const auto& name : names)
 		{
 			file << '\t' << name;
 		}
-
 		file << '\n';
-
 		balanceInitialized = true;
 	}
-
-	// Write current simulation time.
 	file << t;
-
-	// Calculate mass separately for every component.
 	for (std::size_t i = 0; i < names.size(); ++i)
 	{
 		double total_mass{ 0.0 };
-
-		// Retardation currently depends on component and time.
-		// It is identical for all cells of this component.
-		const double R =
-			ud->getRetardation(names[i], t);
-
-		// Iterate through all mesh cells.
-		for (auto icell = mesh->BeginCell();
-			icell != mesh->EndCell();
-			++icell)
+		const double R = ud->getRetardation(names[i], t);
+		for (auto icell = mesh->BeginCell(); icell != mesh->EndCell(); ++icell)
 		{
 			INMOST::Cell cell = icell->getAsCell();
-
-			// Dissolved concentration in the current cell.
-			const double conc =
-				cell.RealArray(mob_conc_tag)[i];
-
-			// Pore volume = area * thickness * porosity.
-			const double pore_volume =
-				CellPoreVolume(cell);
-
-			// Total mass includes dissolved and sorbed mass.
+			const double conc = cell.RealArray(mob_conc_tag)[i];
+			const double pore_volume = CellPoreVolume(cell);
 			total_mass += conc * pore_volume * R;
 		}
-
-		// Write the total mass of this component.
 		file << '\t' << total_mass;
 	}
 
@@ -371,12 +314,14 @@ void Problem::make_explicit_advection_step(double t){
 
 void Problem::SetTranIC()
 {
-    // Initial concentrations of transported components.
     for (const auto& name : ud->GetMobNames()) {
         int id = ud->GetMobIndex(name);
         double value = ud->GetTransportInitialConditions(name, true);
-        for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
-            cell->RealArray(mob_conc_tag)[id] = value;
+		for (auto cell = mesh->BeginCell(); cell != mesh->EndCell(); ++cell)
+		{
+			cell->RealArray(mob_conc_tag)[id] = value;
+			cell->RealArray(kinetic_conc_tag)[id] = 0.0;
+		}
     }
 }
 
